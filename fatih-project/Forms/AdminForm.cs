@@ -17,17 +17,25 @@ public partial class AdminForm : Form
     private void AdminForm_Load(object sender, EventArgs e)
     {
         lblAdminWelcome.Text = $"Admin: {Session.CurrentUser!.Name}";
-        LoadStationManagement();
+        try { LoadStationManagement(); }
+        catch (Exception ex) { MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     private void tabAdmin_SelectedIndexChanged(object sender, EventArgs e)
     {
-        switch (tabAdmin.SelectedIndex)
+        try
         {
-            case 0: LoadStationManagement(); break;
-            case 1: LoadUsers(); break;
-            case 2: break; // rapor kullanıcı butona basar
-            case 3: LoadStats(); break;
+            switch (tabAdmin.SelectedIndex)
+            {
+                case 0: LoadStationManagement(); break;
+                case 1: LoadUsers(); break;
+                case 2: break; // rapor kullanıcı butona basar
+                case 3: LoadStats(); break;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -37,7 +45,8 @@ public partial class AdminForm : Form
         dgvAdminStations.DataSource = _stations.GetAll().Select(s => new
         {
             s.StationID, s.StationName, s.Location, s.ChargerType,
-            s.TotalSlots, s.AvailableSlots, Fiyat = $"{s.PricePerKWh:N2} ₺/kWh"
+            s.TotalSlots, s.AvailableSlots, s.PricePerKWh,
+            Fiyat = $"{s.PricePerKWh:N2} ₺/kWh"
         }).ToList();
     }
 
@@ -49,34 +58,54 @@ public partial class AdminForm : Form
         txtAdminLocation.Text = row.Cells["Location"].Value?.ToString();
         cmbAdminChargerType.Text = row.Cells["ChargerType"].Value?.ToString();
         numAdminSlots.Value = Convert.ToInt32(row.Cells["TotalSlots"].Value);
-        numAdminPrice.Value = Convert.ToDecimal(
-            row.Cells["Fiyat"].Value?.ToString()?.Replace(" ₺/kWh", "").Replace(",", ".") ?? "0");
+        numAdminPrice.Value = Convert.ToDecimal(row.Cells["PricePerKWh"].Value);
     }
 
     private void btnAdminAdd_Click(object sender, EventArgs e)
     {
-        if (!ValidateStationForm(out var station)) return;
-        _stations.Add(station);
-        LoadStationManagement();
-        ClearStationForm();
+        try
+        {
+            if (!ValidateStationForm(out var station)) return;
+            _stations.Add(station);
+            LoadStationManagement();
+            ClearStationForm();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void btnAdminUpdate_Click(object sender, EventArgs e)
     {
-        if (dgvAdminStations.CurrentRow?.Cells["StationID"].Value is not int sid) return;
-        if (!ValidateStationForm(out var station)) return;
-        station.StationID = sid;
-        _stations.Update(station);
-        LoadStationManagement();
+        try
+        {
+            if (dgvAdminStations.CurrentRow?.Cells["StationID"].Value is not int sid) return;
+            if (!ValidateStationForm(out var station)) return;
+            station.StationID = sid;
+            _stations.Update(station);
+            LoadStationManagement();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void btnAdminDelete_Click(object sender, EventArgs e)
     {
-        if (dgvAdminStations.CurrentRow?.Cells["StationID"].Value is not int sid) return;
-        var confirm = MessageBox.Show("İstasyonu sil?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (confirm != DialogResult.Yes) return;
-        _stations.Delete(sid);
-        LoadStationManagement();
+        try
+        {
+            if (dgvAdminStations.CurrentRow?.Cells["StationID"].Value is not int sid) return;
+            var confirm = MessageBox.Show("İstasyonu sil?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (confirm != DialogResult.Yes) return;
+            _stations.Delete(sid);
+            LoadStationManagement();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private bool ValidateStationForm(out Station station)
@@ -115,14 +144,21 @@ public partial class AdminForm : Form
     // ── Gelir Raporu ───────────────────────────────────────────────────
     private void btnGenerateRevenue_Click(object sender, EventArgs e)
     {
-        var report = _reports.GetRevenue(dtpRevenueStart.Value.Date, dtpRevenueEnd.Value.Date.AddDays(1));
-        dgvRevenue.DataSource = report.Select(r => new
+        try
         {
-            İstasyon = r.StationName,
-            ToplamÖdeme = r.TotalPayments,
-            ToplamGelir = $"{r.TotalRevenue:N2} ₺"
-        }).ToList();
-        lblTotalRevenue.Text = $"Toplam Gelir: {report.Sum(r => r.TotalRevenue):N2} ₺";
+            var report = _reports.GetRevenue(dtpRevenueStart.Value.Date, dtpRevenueEnd.Value.Date.AddDays(1));
+            dgvRevenue.DataSource = report.Select(r => new
+            {
+                İstasyon = r.StationName,
+                ToplamÖdeme = r.TotalPayments,
+                ToplamGelir = $"{r.TotalRevenue:N2} ₺"
+            }).ToList();
+            lblTotalRevenue.Text = $"Toplam Gelir: {report.Sum(r => r.TotalRevenue):N2} ₺";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Hata: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     // ── İstatistikler ──────────────────────────────────────────────────

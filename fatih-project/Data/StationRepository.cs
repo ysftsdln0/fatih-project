@@ -57,7 +57,7 @@ public class StationRepository
     {
         using var conn = DatabaseHelper.OpenConnection();
         using var cmd = new SqlCommand(
-            "UPDATE Stations SET StationName=@Name, Location=@Loc, ChargerType=@Type, TotalSlots=@Total, PricePerKWh=@Price WHERE StationID=@SID",
+            "UPDATE Stations SET StationName=@Name, Location=@Loc, ChargerType=@Type, TotalSlots=@Total, AvailableSlots = CASE WHEN AvailableSlots > @Total THEN @Total ELSE AvailableSlots END, PricePerKWh=@Price WHERE StationID=@SID",
             conn);
         cmd.Parameters.Add("@Name", System.Data.SqlDbType.NVarChar, 100).Value = s.StationName;
         cmd.Parameters.Add("@Loc", System.Data.SqlDbType.NVarChar, 200).Value = s.Location;
