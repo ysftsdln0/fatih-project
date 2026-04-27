@@ -10,12 +10,22 @@ public static class DatabaseInitializer
 
     public static void Initialize()
     {
-        CreateDatabase();
-        using var conn = DatabaseHelper.OpenConnection();
-        CreateTables(conn);
-        CreateStoredProcedures(conn);
-        CreateTriggers(conn);
-        SeedData(conn);
+        try
+        {
+            CreateDatabase();
+            using var conn = DatabaseHelper.OpenConnection();
+            CreateTables(conn);
+            CreateStoredProcedures(conn);
+            CreateTriggers(conn);
+            SeedData(conn);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Veritabanı başlatılamadı:\n{ex.Message}",
+                "DB Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            throw;
+        }
     }
 
     private static void CreateDatabase()
@@ -60,7 +70,8 @@ public static class DatabaseInitializer
                 ChargerType NVARCHAR(50) NOT NULL,
                 TotalSlots INT NOT NULL DEFAULT 1,
                 AvailableSlots INT NOT NULL DEFAULT 1,
-                PricePerKWh DECIMAL(6,2) NOT NULL
+                PricePerKWh DECIMAL(6,2) NOT NULL,
+                CONSTRAINT chk_AvailableSlots CHECK (AvailableSlots >= 0 AND AvailableSlots <= TotalSlots)
             );");
 
         Execute(conn, @"
@@ -106,7 +117,7 @@ public static class DatabaseInitializer
                 SET NOCOUNT ON;
                 BEGIN TRANSACTION;
                 BEGIN TRY
-                    IF (SELECT AvailableSlots FROM Stations WHERE StationID = @StationID) <= 0
+                    IF (SELECT AvailableSlots FROM Stations WITH (UPDLOCK, ROWLOCK) WHERE StationID = @StationID) <= 0
                         THROW 50001, 'Müsait slot yok.', 1;
                     INSERT INTO Reservations (UserID, StationID, ReservationDate, Status)
                     VALUES (@UserID, @StationID, @ReservationDate, 'pending');
@@ -206,10 +217,10 @@ public static class DatabaseInitializer
             IF NOT EXISTS (SELECT 1 FROM Users WHERE Email = 'admin@ev.com')
                 INSERT INTO Users (Name, Email, PasswordHash, PhoneNumber, Role)
                 VALUES (@Name, @Email, @Hash, @Phone, 'admin');", conn);
-        cmdAdmin.Parameters.AddWithValue("@Name", "Admin");
-        cmdAdmin.Parameters.AddWithValue("@Email", "admin@ev.com");
-        cmdAdmin.Parameters.AddWithValue("@Hash", AuthService.Hash("admin123"));
-        cmdAdmin.Parameters.AddWithValue("@Phone", "05001234567");
+        cmdAdmin.Parameters.Add("@Name", System.Data.SqlDbType.NVarChar, 100).Value = "Admin";
+        cmdAdmin.Parameters.Add("@Email", System.Data.SqlDbType.NVarChar, 150).Value = "admin@ev.com";
+        cmdAdmin.Parameters.Add("@Hash", System.Data.SqlDbType.NVarChar, 256).Value = AuthService.Hash("admin123");
+        cmdAdmin.Parameters.Add("@Phone", System.Data.SqlDbType.NVarChar, 20).Value = "05001234567";
         cmdAdmin.ExecuteNonQuery();
 
         Execute(conn, @"

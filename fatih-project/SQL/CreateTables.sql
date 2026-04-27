@@ -28,7 +28,8 @@ CREATE TABLE Stations (
     ChargerType NVARCHAR(50) NOT NULL,
     TotalSlots INT NOT NULL DEFAULT 1,
     AvailableSlots INT NOT NULL DEFAULT 1,
-    PricePerKWh DECIMAL(6,2) NOT NULL
+    PricePerKWh DECIMAL(6,2) NOT NULL,
+    CONSTRAINT chk_AvailableSlots CHECK (AvailableSlots >= 0 AND AvailableSlots <= TotalSlots)
 );
 
 IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Reservations' AND xtype='U')

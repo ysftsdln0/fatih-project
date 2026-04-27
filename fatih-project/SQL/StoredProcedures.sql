@@ -5,7 +5,7 @@ AS BEGIN
     SET NOCOUNT ON;
     BEGIN TRANSACTION;
     BEGIN TRY
-        IF (SELECT AvailableSlots FROM Stations WHERE StationID = @StationID) <= 0
+        IF (SELECT AvailableSlots FROM Stations WITH (UPDLOCK, ROWLOCK) WHERE StationID = @StationID) <= 0
             THROW 50001, 'Müsait slot yok.', 1;
         INSERT INTO Reservations (UserID, StationID, ReservationDate, Status)
         VALUES (@UserID, @StationID, @ReservationDate, 'pending');
