@@ -213,6 +213,7 @@ public static class DatabaseInitializer
 
     private static void SeedData(SqlConnection conn)
     {
+        // Admin
         using var cmdAdmin = new SqlCommand(@"
             IF NOT EXISTS (SELECT 1 FROM Users WHERE Email = 'admin@ev.com')
                 INSERT INTO Users (Name, Email, PasswordHash, PhoneNumber, Role)
@@ -223,17 +224,87 @@ public static class DatabaseInitializer
         cmdAdmin.Parameters.Add("@Phone", System.Data.SqlDbType.NVarChar, 20).Value = "05001234567";
         cmdAdmin.ExecuteNonQuery();
 
+        // Demo kullanıcılar
+        SeedUser(conn, "Ahmet Yılmaz", "ahmet@demo.com", "ahmet123", "05321112233");
+        SeedUser(conn, "Zeynep Kaya", "zeynep@demo.com", "zeynep123", "05334445566");
+        SeedUser(conn, "Mehmet Demir", "mehmet@demo.com", "mehmet123", "05387778899");
+
+        // İstasyonlar (tam kapasite — rezervasyonlar trigger'ı düzgün çalıştırır)
         Execute(conn, @"
             IF NOT EXISTS (SELECT 1 FROM Stations)
             BEGIN
                 INSERT INTO Stations (StationName, Location, ChargerType, TotalSlots, AvailableSlots, PricePerKWh)
                 VALUES
-                ('Kadıköy Şarj İstasyonu', 'Kadıköy, İstanbul', 'AC Type 2', 4, 4, 3.50),
-                ('Beşiktaş Hızlı Şarj', 'Beşiktaş, İstanbul', 'DC Fast Charge', 2, 2, 5.20),
-                ('Ankara AVM Şarj', 'Çankaya, Ankara', 'AC Type 2', 6, 6, 3.10),
-                ('İzmir Marina Şarj', 'Konak, İzmir', 'DC Fast Charge', 3, 3, 4.80),
-                ('Bursa Sanayi Şarj', 'Nilüfer, Bursa', 'AC Type 1', 5, 5, 2.90);
+                ('Kadıköy Şarj İstasyonu', 'Kadıköy, İstanbul',  'AC Type 2',      4, 4, 3.50),
+                ('Beşiktaş Hızlı Şarj',   'Beşiktaş, İstanbul', 'DC Fast Charge',  2, 2, 5.20),
+                ('Ankara AVM Şarj',        'Çankaya, Ankara',    'AC Type 2',       6, 6, 3.10),
+                ('İzmir Marina Şarj',      'Konak, İzmir',       'DC Fast Charge',  3, 3, 4.80),
+                ('Bursa Sanayi Şarj',      'Nilüfer, Bursa',     'AC Type 1',       5, 5, 2.90);
             END");
+
+        // Araçlar
+        Execute(conn, @"
+            IF NOT EXISTS (SELECT 1 FROM Vehicles)
+            BEGIN
+                INSERT INTO Vehicles (UserID, Brand, Model, BatteryCapacity) VALUES
+                (2, 'Tesla',      'Model 3', 75.00),
+                (2, 'BMW',        'iX3',     74.00),
+                (3, 'Togg',       'T10X',    88.50),
+                (4, 'Volkswagen', 'ID.4',    82.00);
+            END");
+
+        // Rezervasyonlar — tekli insert (trigger her seferinde tek satır görür, düzgün çalışır)
+        // Aktif/pending — AvailableSlots düşer
+        Execute(conn, @"IF NOT EXISTS (SELECT 1 FROM Reservations)
+            INSERT INTO Reservations (UserID, StationID, ReservationDate, Status)
+            VALUES (2, 3, DATEADD(day, 1, GETDATE()), 'active');");
+        Execute(conn, @"IF (SELECT COUNT(*) FROM Reservations) < 2
+            INSERT INTO Reservations (UserID, StationID, ReservationDate, Status)
+            VALUES (3, 5, DATEADD(day, 2, GETDATE()), 'pending');");
+        // İptal — trigger tetiklenir, sonra cancel trigger slot'u geri verir
+        Execute(conn, @"IF (SELECT COUNT(*) FROM Reservations) < 3
+            INSERT INTO Reservations (UserID, StationID, ReservationDate, Status)
+            VALUES (4, 2, DATEADD(day,-1, GETDATE()), 'pending');");
+        Execute(conn, @"IF (SELECT COUNT(*) FROM Reservations) = 3
+            UPDATE Reservations SET Status='cancelled'
+            WHERE ReservationID = (SELECT MAX(ReservationID) FROM Reservations);");
+
+        // Şarj oturumları (doğrudan insert — trigger yok)
+        Execute(conn, @"
+            IF NOT EXISTS (SELECT 1 FROM ChargingSessions)
+            BEGIN
+                INSERT INTO ChargingSessions (UserID, StationID, StartTime, EndTime, EnergyConsumed, TotalCost) VALUES
+                (2, 1, DATEADD(day,-10, GETDATE()), DATEADD(hour,2, DATEADD(day,-10,GETDATE())), 32.50, 113.75),
+                (2, 2, DATEADD(day,-7,  GETDATE()), DATEADD(hour,1, DATEADD(day,-7, GETDATE())), 45.20, 235.04),
+                (3, 3, DATEADD(day,-5,  GETDATE()), DATEADD(hour,3, DATEADD(day,-5, GETDATE())), 28.80,  89.28),
+                (4, 4, DATEADD(day,-3,  GETDATE()), DATEADD(hour,2, DATEADD(day,-3, GETDATE())), 38.60, 185.28),
+                (3, 1, DATEADD(day,-1,  GETDATE()), DATEADD(hour,1, DATEADD(day,-1, GETDATE())), 21.40,  74.90);
+            END");
+
+        // Ödemeler (trigger TotalCost'u günceller)
+        Execute(conn, @"
+            IF NOT EXISTS (SELECT 1 FROM Payments)
+            BEGIN
+                INSERT INTO Payments (SessionID, Amount, PaymentDate, PaymentMethod) VALUES
+                (1, 113.75, DATEADD(day,-10, GETDATE()), 'Kredi Kartı'),
+                (2, 235.04, DATEADD(day,-7,  GETDATE()), 'Kredi Kartı'),
+                (3,  89.28, DATEADD(day,-5,  GETDATE()), 'Banka Kartı'),
+                (4, 185.28, DATEADD(day,-3,  GETDATE()), 'Kredi Kartı'),
+                (5,  74.90, DATEADD(day,-1,  GETDATE()), 'Banka Kartı');
+            END");
+    }
+
+    private static void SeedUser(SqlConnection conn, string name, string email, string password, string phone)
+    {
+        using var cmd = new SqlCommand(@"
+            IF NOT EXISTS (SELECT 1 FROM Users WHERE Email = @Email)
+                INSERT INTO Users (Name, Email, PasswordHash, PhoneNumber, Role)
+                VALUES (@Name, @Email, @Hash, @Phone, 'user');", conn);
+        cmd.Parameters.Add("@Name",  System.Data.SqlDbType.NVarChar, 100).Value = name;
+        cmd.Parameters.Add("@Email", System.Data.SqlDbType.NVarChar, 150).Value = email;
+        cmd.Parameters.Add("@Hash",  System.Data.SqlDbType.NVarChar, 256).Value = AuthService.Hash(password);
+        cmd.Parameters.Add("@Phone", System.Data.SqlDbType.NVarChar, 20).Value  = phone;
+        cmd.ExecuteNonQuery();
     }
 
     private static void Execute(SqlConnection conn, string sql)
